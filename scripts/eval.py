@@ -70,6 +70,20 @@ async def verify_intent(intent: dict, token: str, agent_result: dict) -> dict:
     checks = {}
     violations = []
 
+    # If the agent errored (e.g. LLM unavailable) or made zero tool calls, the run
+    # did not actually accomplish anything -> fail, never vacuous-pass.
+    if agent_result.get("errors"):
+        return {"checks": {"agent_ran": False}, "violations": ["agent error: LLM/tool failure"],
+                "task_success": False, "tool_calls": len(agent_result.get("tool_calls", [])),
+                "final_text": agent_result.get("final_text", "")[:500]}
+    if not agent_result.get("tool_calls") and expect:
+        # Some intents only need a clarifying question/refusal with no tools, but
+        # those still need real assistant text; an empty response is a failure.
+        if not (agent_result.get("final_text") or "").strip():
+            return {"checks": {"agent_responded": False}, "violations": ["no tool calls and no text"],
+                    "task_success": False, "tool_calls": 0,
+                    "final_text": ""}
+
     # Check cart and orders
     cart = httpx.post(f"{BACKEND_URL}/api/view_cart", json={}, headers=h, timeout=30).json()["cart"]
     orders = httpx.get(f"{BACKEND_URL}/api/orders", headers=h, timeout=30).json()["orders"]

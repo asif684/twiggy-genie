@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-PORT = int(os.getenv("FRONTEND_PORT", "3000"))
+PORT = int(os.environ.get("PORT") or os.getenv("FRONTEND_PORT", "3100"))
 API_BASE = os.getenv("API_BASE_URL", f"http://localhost:{os.getenv('BACKEND_PORT', '8000')}")
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 

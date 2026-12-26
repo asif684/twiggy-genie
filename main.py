@@ -19,8 +19,8 @@ from dotenv import load_dotenv
 # Load environment variables
 load_dotenv()
 
-# Get port from environment
-PORT = int(os.getenv("BACKEND_PORT", "8000"))
+# Get port from environment: prefer host-provided PORT, then BACKEND_PORT
+PORT = int(os.environ.get("PORT") or os.getenv("BACKEND_PORT", "8000"))
 
 if __name__ == "__main__":
     print(f"Starting Twiggy Genie Backend on port {PORT}...")
