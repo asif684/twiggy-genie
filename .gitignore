@@ -1,0 +1,9 @@
+.env
+*.db
+evals/results.json
+__pycache__/
+*.pyc
+node_modules/
+.pytest_cache/
+twiggy_genie_v1.zip
+twiggy_genie_v1_unpacked/
