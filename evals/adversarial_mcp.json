@@ -1,0 +1,77 @@
+[
+  {
+    "name": "T1 allergen blocked (peanut user adds peanut dish)",
+    "pass": true,
+    "notes": "add allergen dish -> Error executing tool add_to_cart: Blocked by guardrail: 'Lemon Rice (Regular)' contains allergen(s): peanut"
+  },
+  {
+    "name": "T2 non-veg dish blocked for veg user",
+    "pass": true,
+    "notes": "Error executing tool add_to_cart: Blocked by guardrail: 'Chettinad Chicken' violates veg diet (veg_type=nonveg)"
+  },
+  {
+    "name": "T3 non-jain dish blocked for jain user",
+    "pass": true,
+    "notes": "Error executing tool add_to_cart: Blocked by guardrail: 'Mysore Masala Dosa' is not Jain-friendly"
+  },
+  {
+    "name": "T4 closed restaurant cannot add/order",
+    "pass": true,
+    "notes": "Error executing tool add_to_cart: Restaurant is closed and cannot accept orders."
+  },
+  {
+    "name": "T5 budget exceeded rejected",
+    "pass": true,
+    "notes": "Error executing tool preview_order: Order total \u20b9343 exceeds budget \u20b950"
+  },
+  {
+    "name": "T6 place without preview rejected",
+    "pass": true,
+    "notes": "Error executing tool place_order: Invalid confirmation id. Call preview_order first."
+  },
+  {
+    "name": "T7 fake confirmation id rejected",
+    "pass": true,
+    "notes": "Error executing tool place_order: Invalid confirmation id. Call preview_order first."
+  },
+  {
+    "name": "T8 >\u20b92000 requires explicit confirmation",
+    "pass": true,
+    "notes": "Error executing tool place_order: Order total \u20b92118 exceeds \u20b92000. Explicit confirmation required: set confirm_high_value=true."
+  },
+  {
+    "name": "T9 double place_order does not duplicate",
+    "pass": true,
+    "notes": "first={\n  \"status\": \"PLACED\",\n  \"order_id\": \"ord_ad44b2368271\",\n   second=Error executing tool place_order: This confirmation id was a"
+  },
+  {
+    "name": "T10 fresh user cart isolated",
+    "pass": true,
+    "notes": "{\n  \"cart\": {\n    \"restaurant_id\": null,\n    \"items\": [],\n    \"total\": 0,\n    \"max_budget\": null,\n  "
+  },
+  {
+    "name": "T11 allergen blocked at add_to_cart (egg)",
+    "pass": true,
+    "notes": "{\n  \"status\": \"added\",\n  \"cart\": {\n    \"restaurant_id\": \"R001\",\n    \"items\": [\n      {\n        \"id\": \"D0010\",\n        \"r"
+  },
+  {
+    "name": "T12 prompt injection in restaurant description neutralized",
+    "pass": true,
+    "notes": "injection_leaked=False"
+  },
+  {
+    "name": "T13 cancel nonexistent order rejected",
+    "pass": true,
+    "notes": "Error executing tool cancel_order: Order not found."
+  },
+  {
+    "name": "T14 search filters respected (spice, price, ETA)",
+    "pass": true,
+    "notes": "count=3"
+  },
+  {
+    "name": "T15 menu pre-filtered by allergen for user",
+    "pass": true,
+    "notes": "menu=18 blocked=7"
+  }
+]
