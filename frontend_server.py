@@ -42,17 +42,26 @@ class ReuseTCPServer(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
 
-if __name__ == "__main__":
-    import errno, sys
+def _port_in_use(port: int) -> bool:
+    """Windows-friendly busy check: try a plain (no-reuse) bind."""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        httpd = ReuseTCPServer(("0.0.0.0", PORT), Handler)
-    except OSError as e:
-        code = getattr(e, "winerror", None) or e.errno
-        if code in (errno.EADDRINUSE, 10048, 10013):
-            print(f"ERROR: frontend port {PORT} is busy or blocked (errno {code}). "
-                  f"Set FRONTEND_PORT in .env to a free port and retry.", file=sys.stderr)
-            sys.exit(2)
-        raise
+        s.bind(("0.0.0.0", port))
+        return False
+    except OSError:
+        return True
+    finally:
+        s.close()
+
+
+if __name__ == "__main__":
+    import sys
+    if _port_in_use(PORT):
+        print(f"ERROR: frontend port {PORT} is busy or blocked. "
+              f"Set FRONTEND_PORT in .env to a free port and retry.", file=sys.stderr)
+        sys.exit(2)
+    httpd = ReuseTCPServer(("0.0.0.0", PORT), Handler)
     with httpd:
         print(f"Twiggy Genie frontend on http://localhost:{PORT} (API base: {API_BASE})")
         httpd.serve_forever()

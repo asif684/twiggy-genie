@@ -23,6 +23,16 @@ load_dotenv()
 PORT = int(os.environ.get("PORT") or os.getenv("BACKEND_PORT", "8000"))
 
 if __name__ == "__main__":
+    import socket, sys
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind(("0.0.0.0", PORT))
+    except OSError:
+        print(f"ERROR: backend port {PORT} is busy or blocked. "
+              f"Set BACKEND_PORT in .env to a free port and retry.", file=sys.stderr)
+        raise SystemExit(2)
+    finally:
+        probe.close()
     print(f"Starting Twiggy Genie Backend on port {PORT}...")
     print(f"Health check: http://localhost:{PORT}/health")
     print(f"MCP endpoint: http://localhost:{PORT}/mcp")
