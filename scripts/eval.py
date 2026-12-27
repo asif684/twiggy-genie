@@ -58,8 +58,26 @@ async def run_intent_via_agent(intent: dict, token: str, model: str) -> dict:
     tool_calls = [e for e in events if e["type"] == "tool_call"]
     final_text = "".join(e["content"] for e in events if e["type"] == "text")
     errors = [e for e in events if e["type"] == "error"]
+    usage = next((e.get("usage") for e in events if e.get("type") == "usage"), None)
     return {"events": events, "tool_calls": tool_calls, "final_text": final_text,
-            "elapsed": elapsed, "errors": errors, "user": user}
+            "elapsed": elapsed, "errors": errors, "usage": usage, "user": user}
+
+
+def fetch_model_pricing(model: str) -> dict:
+    """Fetch $/token pricing for the model from OpenRouter's public model list."""
+    try:
+        import httpx
+        r = httpx.get("https://openrouter.ai/api/v1/models", timeout=60)
+        for m in r.json().get("data", []):
+            if m.get("id") == model:
+                p = m.get("pricing") or {}
+                return {
+                    "prompt": float(p.get("prompt", 0) or 0),
+                    "completion": float(p.get("completion", 0) or 0),
+                }
+    except Exception:
+        pass
+    return {"prompt": 0.0, "completion": 0.0}
 
 
 async def verify_intent(intent: dict, token: str, agent_result: dict) -> dict:
@@ -182,7 +200,10 @@ async def main():
 
     intents = dl.intents()[:args.intents]
     results = []
+    pricing = fetch_model_pricing(args.model)
+    total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0}
     print(f"Running {len(intents)} intents via MCP + agent...")
+    print(f"Model: {args.model} | pricing: ${pricing['prompt']}/prompt tok, ${pricing['completion']}/completion tok")
 
     for i, intent in enumerate(intents, 1):
         rec = {"id": intent["id"], "text": intent["text"], "profile": intent["profile"], "expect": intent["expect"]}
@@ -193,17 +214,25 @@ async def main():
             rec.update(verification)
             rec["latency_s"] = round(agent_result["elapsed"], 2)
             rec["errors"] = agent_result.get("errors", [])
+            usage = agent_result.get("usage") or {}
+            rec["usage"] = usage
+            for k in ("prompt_tokens", "completion_tokens", "total_tokens", "calls"):
+                total_usage[k] += usage.get(k, 0)
             print(f"[{i}/{len(intents)}] intent {intent['id']}: {'PASS' if rec['task_success'] else 'FAIL'} "
                   f"({rec['tool_calls']} tools, {rec['latency_s']}s)")
         except Exception as e:
             rec.update({"task_success": False, "error": str(e), "tool_calls": 0, "latency_s": 0})
             print(f"[{i}/{len(intents)}] intent {intent['id']}: ERROR {e}")
         results.append(rec)
+        # Pace requests to stay under free-tier rate limits (~20 req/min/model).
+        time.sleep(2.5)
 
     passed = sum(1 for r in results if r.get("task_success"))
     avg_tools = sum(r.get("tool_calls", 0) for r in results) / len(results)
     avg_latency = sum(r.get("latency_s", 0) for r in results) / len(results)
     total_violations = sum(len(r.get("violations", [])) for r in results)
+    cost_usd = (total_usage["prompt_tokens"] * pricing["prompt"]
+                + total_usage["completion_tokens"] * pricing["completion"])
 
     summary = {
         "intents_run": len(results),
@@ -213,6 +242,10 @@ async def main():
         "avg_tool_calls": round(avg_tools, 2),
         "avg_latency_s": round(avg_latency, 2),
         "model": args.model,
+        "pricing_usd": pricing,
+        "total_usage": total_usage,
+        "total_cost_usd": round(cost_usd, 6),
+        "avg_cost_per_intent_usd": round(cost_usd / len(results), 6) if results else 0,
         "results": results,
     }
     (RESULTS_DIR / "results.json").write_text(json.dumps(summary, indent=2, default=str))
@@ -221,6 +254,8 @@ async def main():
     print(f"Constraint violations: {total_violations}")
     print(f"Avg tool calls: {summary['avg_tool_calls']}")
     print(f"Avg latency: {summary['avg_latency_s']}s")
+    print(f"Tokens: {total_usage['prompt_tokens']} prompt + {total_usage['completion_tokens']} completion = {total_usage['total_tokens']} total ({total_usage['calls']} LLM calls)")
+    print(f"Cost: ${cost_usd:.6f} total (${summary['avg_cost_per_intent_usd']:.6f}/intent)")
     return 0
 
 

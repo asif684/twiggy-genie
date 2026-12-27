@@ -110,36 +110,83 @@ def _execute_tool(name: str, args: Dict[str, Any], user: Dict[str, Any]) -> Dict
         return {"error": str(e)}
 
 
+# Fallback free models tried in order when the primary is rate-limited.
+_FREE_FALLBACKS = [
+    "nvidia/nemotron-3.5-super-vl:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "z-ai/glm-5.3:free",
+    "google/gemma-4-31b-it:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "particle-ai/particle-1:free",
+    "prime-intellect/intellect-4:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "recursive/flint-v1.1:free",
+    "liquid/lfm-3-1.7b:free",
+]
+
+
+def _retry_after_seconds(r) -> float:
+    v = r.headers.get("retry-after")
+    try:
+        if v:
+            return min(float(v), 60.0)
+    except Exception:
+        pass
+    return 0.0
+
+
 def _call_openrouter(messages: List[Dict[str, Any]], tools: bool = True) -> Dict[str, Any]:
-    """Call OpenRouter with retry on 429/timeout."""
+    """Call OpenRouter with backoff on 429/5xx and rotation across free models."""
     api_key = _get_api_key()
     if not api_key:
         raise RuntimeError("OPENROUTER_API_KEY is not set.")
-    model = _get_model()
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    payload: Dict[str, Any] = {"model": model, "messages": messages, "temperature": 0.3}
-    if tools:
-        payload["tools"] = TOOL_DEFS
-        payload["tool_choice"] = "auto"
+    primary = _get_model()
+    models = [primary] + [m for m in _FREE_FALLBACKS if m != primary]
     last_err = None
-    for attempt in range(4):
-        try:
-            with httpx.Client(timeout=60) as client:
-                r = client.post(OPENROUTER_URL, headers=headers, json=payload)
-            if r.status_code == 429:
-                last_err = "rate_limited"
-                time.sleep(2 * (attempt + 1))
-                continue
-            if r.status_code >= 500:
-                last_err = f"upstream_{r.status_code}"
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            r.raise_for_status()
-            return r.json()
-        except (httpx.TimeoutException, httpx.ConnectError) as e:
-            last_err = str(e)
-            time.sleep(1.5 * (attempt + 1))
-    raise RuntimeError(f"OpenRouter call failed after retries: {last_err}")
+    attempts = 0
+    deadline = time.time() + 150  # hard cap: never block a single call > ~2.5 min
+
+    for model in models:
+        if time.time() > deadline:
+            break
+        payload: Dict[str, Any] = {"model": model, "messages": messages, "temperature": 0.3}
+        if tools:
+            payload["tools"] = TOOL_DEFS
+            payload["tool_choice"] = "auto"
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        # primary model gets up to 3 tries; each fallback gets 1 try
+        tries = 3 if model == primary else 1
+        for attempt in range(tries):
+            attempts += 1
+            try:
+                with httpx.Client(timeout=60) as client:
+                    r = client.post(OPENROUTER_URL, headers=headers, json=payload)
+                if r.status_code == 429:
+                    last_err = f"rate_limited:{model}"
+                    wait = max(_retry_after_seconds(r), 6.0 * (attempt + 1))
+                    if time.time() + wait > deadline:
+                        break
+                    time.sleep(wait)
+                    continue
+                if r.status_code >= 500:
+                    last_err = f"upstream_{r.status_code}:{model}"
+                    if time.time() + 5 > deadline:
+                        break
+                    time.sleep(5)
+                    continue
+                if r.status_code == 400 and "tools" in r.text.lower():
+                    last_err = f"no_tools:{model}"
+                    break
+                r.raise_for_status()
+                data = r.json()
+                if model != primary:
+                    data.setdefault("_fallback_model", model)
+                return data
+            except (httpx.TimeoutException, httpx.ConnectError) as e:
+                last_err = f"{e}:{model}"
+                time.sleep(3)
+    raise RuntimeError(f"OpenRouter call failed after retries ({attempts} attempts): {last_err}")
 
 
 def _parse_tool_args(raw: str) -> Dict[str, Any]:
@@ -155,13 +202,14 @@ def _parse_tool_args(raw: str) -> Dict[str, Any]:
 
 def run_agent_turn(user: Dict[str, Any], history: List[Dict[str, Any]], user_message: str,
                    max_steps: int = 6) -> Iterable[Dict[str, Any]]:
-    """Generator yielding events: {"type": "tool_call"|"tool_result"|"text"|"done"|"error", ...}"""
+    """Generator yielding events: {"type": "tool_call"|"tool_result"|"text"|"usage"|"done"|"error", ...}"""
     messages: List[Dict[str, Any]] = [{"role": "system", "content": _system_prompt(user)}]
     for h in history[-12:]:
         if h.get("role") in ("user", "assistant"):
             messages.append({"role": h["role"], "content": h.get("content", "")})
     messages.append({"role": "user", "content": user_message})
     tool_calls_count = 0
+    usage_total = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0}
 
     for _ in range(max_steps):
         try:
@@ -169,6 +217,12 @@ def run_agent_turn(user: Dict[str, Any], history: List[Dict[str, Any]], user_mes
         except Exception as e:
             yield {"type": "error", "message": f"LLM error: {e}"}
             return
+        usage = resp.get("usage") or {}
+        if usage:
+            usage_total["prompt_tokens"] += usage.get("prompt_tokens", 0)
+            usage_total["completion_tokens"] += usage.get("completion_tokens", 0)
+            usage_total["total_tokens"] += usage.get("total_tokens", 0)
+            usage_total["calls"] += 1
         choice = (resp.get("choices") or [{}])[0]
         msg = choice.get("message", {})
         content = msg.get("content") or ""
@@ -176,6 +230,7 @@ def run_agent_turn(user: Dict[str, Any], history: List[Dict[str, Any]], user_mes
         if content:
             yield {"type": "text", "content": content}
         if not tcs:
+            yield {"type": "usage", "usage": usage_total, "model": _get_model()}
             yield {"type": "done"}
             return
         messages.append({"role": "assistant", "content": content or None, "tool_calls": tcs})
@@ -192,4 +247,5 @@ def run_agent_turn(user: Dict[str, Any], history: List[Dict[str, Any]], user_mes
                 "tool_call_id": tc.get("id", f"call_{tool_calls_count}"),
                 "content": json.dumps(result, default=str)[:6000],
             })
+    yield {"type": "usage", "usage": usage_total, "model": _get_model()}
     yield {"type": "done"}

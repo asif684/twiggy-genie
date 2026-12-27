@@ -213,7 +213,12 @@ def test_eta_consistency_search_preview():
         menu = m.json().get("menu", [])
         if not menu:
             return
-        cheapest = min(menu, key=lambda d: d["price"])
+        # Add the same dish the search ETA was computed from: cheapest dish
+        # matching the search filters (price <= 400, spice >= 3).
+        matching = [d for d in menu if d["price"] <= 400 and d["spice_level"] >= 3]
+        if not matching:
+            return
+        cheapest = min(matching, key=lambda d: d["price"])
         c.post("/api/tools/add_to_cart", json={"dish_id": cheapest["id"], "quantity": 1}, headers=h)
         p = c.post("/api/tools/preview_order", json={}, headers=h)
         if p.status_code != 200:
