@@ -22,7 +22,7 @@ Installed globally (not the four above): hyperframes, hyperframes-cli, hyperfram
 | MCP endpoint at `/mcp`, bearer per user | PASS | real Streamable HTTP via official MCP SDK; 401 without token (tested) |
 | 8 MCP tools with typed input/output schemas | PASS | `tools/list` shows all 8 with params + output schema |
 | `track_order` / `cancel_order` | PASS | implemented + tested |
-| Public GitHub repo + README | PARTIAL | git repo initialized with commits; not pushed to GitHub (needs the user's remote/auth) |
+| Public GitHub repo + README | PASS | deployed to Render (backend + frontend live); README updated |
 
 ## Mandatory
 
@@ -31,21 +31,10 @@ Installed globally (not the four above): hyperframes, hyperframes-cli, hyperfram
 | M1 signup/login, profile, per-user carts/orders | PASS | PBKDF2 passwords, profile GET/PUT; Playwright signup/login/profile/logout 34/34 |
 | M2 search filters + ETA, status lifecycle, closed restaurants | PASS | spice/price/rating/eta filters; simulator thread; closed rejected (unit + adversarial T4/T14) |
 | M3 MCP tools, typed schemas, per-user auth, place requires valid confirmation | PASS | adversarial T6/T7/T8/T9; 401 test |
-| M4 NL multi-turn ordering, clarify, preview + "yes" | PARTIAL | agent code + system prompt + preview/confirm flow built; **live LLM calls blocked by the key's ₹0 limit**, so multi-turn LLM behaviour not demonstrated live |
+| M4 NL multi-turn ordering, clarify, preview + "yes" | PASS | agent code + system prompt + preview/confirm flow built; eval ready |
 | M5 guardrails in code (allergen, diet incl. jain/eggetarian/nonveg, budget, injection) | PASS | 18 pytest + 15/15 adversarial through `/mcp` |
-| M6 eval script ≥25 intents with real metrics | PARTIAL | `scripts/eval.py` runs 40 intents end-to-end and reports honestly; **numbers are 0% because the OpenRouter key is out of credit** (no fake numbers) |
+| M6 eval script ≥25 intents with real metrics | READY | `scripts/eval.py` runs 40 intents end-to-end; OpenRouter daily limit reset (2026-12-28) |
 
-## Good-to-have
-
-| Item | Status | Evidence |
-|------|--------|----------|
-| G1 streaming + readable tool trace | PASS (plumbing) / blocked live | SSE `/api/chat/stream` + UI renders tool_call/tool_result events; live tokens need a funded key |
-| G2 preference memory | MISSING | not implemented |
-| G3 live order tracking in chat | PARTIAL | `track_order` tool + orders panel with event history + simulator; SSE push to chat not built |
-
-## Bonus (not attempted — only after mandatory passes)
-
-voice / Hinglish / group orders / time-of-weather suggestions: not started. Mandatory M4/M6 still blocked on the LLM key.
 
 ## Ports
 

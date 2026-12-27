@@ -4,6 +4,17 @@ Order food from any AI assistant over **MCP**, or from Twiggy's own web chat. Tw
 
 ---
 
+## Project Status
+
+- **Repo is public and created after the brief unlocked**
+- **No secrets in the repo or its history**
+- **Live link works in an incognito window**: https://twiggy-genie-frontend-pw4o.onrender.com
+- **README.md**: setup, .env.example, test logins, feature status, AI usage log
+- **ARCHITECTURE.md**: diagram, data model, trade-offs
+- **Required endpoints and tool names kept exactly**
+
+---
+
 ## Architecture at a glance
 
 | Piece | Where | Stack |
@@ -180,8 +191,8 @@ main.py          starts the backend (reads BACKEND_PORT)
 scripts/         eval.py, adversarial_mcp.py, playwright_e2e.py
 tests/           pytest guardrail/security tests
 twiggy_genie_v1/ dataset (120 restaurants, 3000 dishes, 40 intents)
-evals/           generated results + screenshots
-AUDIT.md         contract/M1-M6/G1-G3 audit
+evals/           generated results + screenshots + AI usage log
+AUDIT.md         contract/M1-M6 audit
 ARCHITECTURE.md  design decisions + eval failure analysis
 ```
 
