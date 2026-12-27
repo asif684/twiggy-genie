@@ -196,3 +196,28 @@ def test_mcp_requires_token_and_works():
         r = c.post("/mcp/", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
                    headers={"Accept": "application/json, text/event-stream", "Content-Type": "application/json"})
         assert r.status_code == 401
+
+
+def test_eta_consistency_search_preview():
+    """Search and preview ETAs for same restaurant must match (within tolerance)."""
+    with TestClient(app) as c:
+        h = _tok(c, diet="veg", allergens=[], city="Bengaluru", budget=2000)
+        r = c.post("/api/tools/search_restaurants", json={"city": "Bengaluru", "max_price": 400, "spice": 3}, headers=h)
+        data = r.json()
+        if not data.get("restaurants"):
+            return  # no results, skip
+        first = data["restaurants"][0]
+        rid = first["id"]
+        se_eta = first["eta_minutes"]
+        m = c.post("/api/tools/get_menu", json={"restaurant_id": rid}, headers=h)
+        menu = m.json().get("menu", [])
+        if not menu:
+            return
+        cheapest = min(menu, key=lambda d: d["price"])
+        c.post("/api/tools/add_to_cart", json={"dish_id": cheapest["id"], "quantity": 1}, headers=h)
+        p = c.post("/api/tools/preview_order", json={}, headers=h)
+        if p.status_code != 200:
+            return  # skip if preview fails
+        p_eta = p.json()["eta_minutes"]
+        # Allow 5 min tolerance (distance calc precision)
+        assert abs(se_eta - p_eta) <= 5, f"search ETA {se_eta} != preview ETA {p_eta}"

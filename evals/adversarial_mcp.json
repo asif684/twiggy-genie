@@ -42,7 +42,7 @@
   {
     "name": "T9 double place_order does not duplicate",
     "pass": true,
-    "notes": "first={\n  \"status\": \"PLACED\",\n  \"order_id\": \"ord_ad44b2368271\",\n   second=Error executing tool place_order: This confirmation id was a"
+    "notes": "first={\n  \"status\": \"PLACED\",\n  \"order_id\": \"ord_9700587b4a80\",\n   second=Error executing tool place_order: This confirmation id was a"
   },
   {
     "name": "T10 fresh user cart isolated",
