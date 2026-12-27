@@ -32,14 +32,35 @@ async def _lifespan(app_):
 
 app = FastAPI(title="Twiggy Genie API", version="1.0.0", lifespan=_lifespan)
 
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+# Comma-separated extra allowed origins (e.g. the deployed frontend URL).
+EXTRA_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+
 MCP_TTL = int(os.getenv("TOKEN_EXPIRATION", "86400"))
 CONFIRMATION_TTL = int(os.getenv("CONFIRMATION_EXPIRATION", "900"))
 
+
+def _allowed_origins() -> List[str]:
+    origins = [
+        FRONTEND_URL,
+        "http://localhost:3000",
+        "http://localhost:3100",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:3100",
+    ]
+    origins.extend(EXTRA_ORIGINS)
+    seen, out = set(), []
+    for o in origins:
+        if o and o not in seen:
+            seen.add(o)
+            out.append(o)
+    return out
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[FRONTEND_URL, "http://localhost:3000", "http://127.0.0.1:3000"],
-    allow_origin_regex=r"http://localhost:\d+",
+    allow_origins=_allowed_origins(),
+    allow_origin_regex=r"https://[a-z0-9-]+\.onrender\.com|http://(localhost|127\.0\.0\.1):\d+",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
