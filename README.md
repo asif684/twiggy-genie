@@ -50,9 +50,9 @@ Open **http://localhost:3100**.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `BACKEND_PORT` | `8000` | FastAPI + MCP listen port |
+| `BACKEND_PORT` | `8002` | FastAPI + MCP listen port |
 | `FRONTEND_PORT` | `3100` | static web app port |
-| `API_BASE_URL` | `http://localhost:8000` | URL the browser uses to reach the API |
+| `API_BASE_URL` | `http://localhost:8002` | URL the browser uses to reach the API |
 | `FRONTEND_URL` | `http://localhost:3100` | allowed CORS origin |
 | `BACKEND_URL` | `http://localhost:8000` | used by eval/adversarial scripts |
 | `DB_PATH` | `./twiggy.db` | SQLite file |
@@ -161,12 +161,12 @@ python scripts/playwright_e2e.py
 ### Eval script (M6)
 ```powershell
 # against the running backend
-python scripts/eval.py --intents 40
+python scripts/eval.py --intents 25
 ```
-Runs intents end-to-end through the agent+MCP tools and writes `evals/results.json` (task success, constraint violations, avg tool calls, avg latency).
+Runs intents end-to-end through the agent + MCP tools and writes `evals/results.json` (task success, constraint violations, avg tool calls, avg latency, token cost).
 
-> **⚠️ Current eval status: BLOCKED on the OpenRouter key.**
-> The provided `OPENROUTER_API_KEY` reports `limit_remaining: 0` (`/api/v1/auth/key` → `"limit":0`), and every model returns **403 "Key limit exceeded (total limit)"**. Because the LLM is unavailable, the eval script records **0% task success / 0 tool calls** — it does **not** fake a pass. To get real numbers, top up the key at https://openrouter.ai/settings/credits (or supply a key with credit) and re-run. With a working key the agent runs the tools and the eval measures real success.
+The OpenRouter model is `nvidia/nemotron-3.5-super-vl:free`. OpenRouter's free tier allows 50 model requests/day; run the eval after the daily reset or add credit at https://openrouter.ai/settings/credits to avoid rate limits.
+```
 
 ---
 
