@@ -251,11 +251,15 @@ def list_restaurants(city: Optional[str] = None):
     for r in dl.restaurants():
         if city and r["city"].lower() != city.lower():
             continue
+        dishes = dl.menu_for(r["id"])
+        # ETA for display: use cheapest dish's prep + travel
+        cheapest = min(dishes, key=lambda d: d["price"]) if dishes else None
+        eta = dl.eta_for_restaurant(r, [cheapest]) if cheapest else dl.travel_minutes(r)
         out.append({
             "id": r["id"], "name": r["name"], "city": r["city"], "cuisine": r["cuisine"],
             "description": dl.sanitize_description(r["description"]),
             "rating": r["rating"], "is_open": r["is_open"], "price_band": r["price_band"],
-            "eta_minutes": dl.eta_for_restaurant(r, dl.menu_for(r["id"])[:5]),
+            "eta_minutes": eta,
         })
     return {"restaurants": out}
 
@@ -291,7 +295,9 @@ def _tool_search(user: Dict[str, Any], req: SearchRequest) -> Dict[str, Any]:
             allowed = [d for d in allowed if d["price"] <= req.max_price]
             if not allowed:
                 continue
-        eta = dl.eta_for_restaurant(r, allowed)
+        # Use cheapest dish for ETA (consistent with preview)
+        cheapest = min(allowed, key=lambda d: d["price"]) if allowed else None
+        eta = dl.eta_for_restaurant(r, [cheapest]) if cheapest else dl.travel_minutes(r)
         if req.max_eta is not None and eta > req.max_eta:
             continue
         results.append({

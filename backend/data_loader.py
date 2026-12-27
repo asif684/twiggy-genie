@@ -119,6 +119,13 @@ def travel_minutes(restaurant: Dict[str, Any], user_lat: Optional[float] = None,
 
 
 def eta_for_restaurant(restaurant: Dict[str, Any], dish_list: List[Dict[str, Any]]) -> int:
-    """ETA for an order at a restaurant = slowest prep among items + travel."""
-    prep = max((int(d.get("prep_minutes", 0)) for d in dish_list), default=0)
+    """ETA for an order at a restaurant = slowest prep among items in the list + travel.
+
+    If dish_list is empty or None, returns just travel time (useful when we don't have
+    specific dishes yet, e.g. in search results showing all dishes as eligible).
+    """
+    if not dish_list:
+        prep = 0
+    else:
+        prep = max((int(d.get("prep_minutes", 0)) for d in dish_list), default=0)
     return prep + travel_minutes(restaurant)

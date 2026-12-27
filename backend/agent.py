@@ -12,9 +12,24 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import httpx
 
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "qwen/qwen-2.5-72b-instruct")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+
+def _get_api_key() -> str:
+    # Read at call time so .env updates / restarts are picked up reliably.
+    key = os.getenv("OPENROUTER_API_KEY", "")
+    if not key:
+        try:
+            from dotenv import load_dotenv
+            load_dotenv()
+            key = os.getenv("OPENROUTER_API_KEY", "")
+        except Exception:
+            pass
+    return key
+
+
+def _get_model() -> str:
+    return os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-super-vl:free")
 
 TOOL_DEFS = [
     {"type": "function", "function": {
@@ -97,10 +112,12 @@ def _execute_tool(name: str, args: Dict[str, Any], user: Dict[str, Any]) -> Dict
 
 def _call_openrouter(messages: List[Dict[str, Any]], tools: bool = True) -> Dict[str, Any]:
     """Call OpenRouter with retry on 429/timeout."""
-    if not OPENROUTER_API_KEY:
+    api_key = _get_api_key()
+    if not api_key:
         raise RuntimeError("OPENROUTER_API_KEY is not set.")
-    headers = {"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"}
-    payload: Dict[str, Any] = {"model": OPENROUTER_MODEL, "messages": messages, "temperature": 0.3}
+    model = _get_model()
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    payload: Dict[str, Any] = {"model": model, "messages": messages, "temperature": 0.3}
     if tools:
         payload["tools"] = TOOL_DEFS
         payload["tool_choice"] = "auto"
